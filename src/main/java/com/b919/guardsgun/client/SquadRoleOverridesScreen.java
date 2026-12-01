@@ -1,6 +1,7 @@
 package com.b919.guardsgun.client;
 
 import com.b919.guardsgun.GunType;
+import com.b919.guardsgun.SquadRole;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -21,8 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 
-/** Editor for accuracyOverrides. */
-public class AccuracyOverridesScreen extends Screen {
+public class SquadRoleOverridesScreen extends Screen {
     private static final int MARGIN = 16;
     private static final int GAP = 12;
     private static final int TYPE_TOP = 20;
@@ -34,7 +34,7 @@ public class AccuracyOverridesScreen extends Screen {
     private final List<TypeCell> types = new ArrayList<>();
     private final List<GunCatalog.GunInfo> guns = new ArrayList<>();
     private final List<GunCatalog.GunInfo> filtered = new ArrayList<>();
-    private final List<GunOverride> overrides = new ArrayList<>();
+    private final List<GunRoleOverride> overrides = new ArrayList<>();
     private final List<String> unknownTypeEntries = new ArrayList<>();
 
     private int typeCellWidth;
@@ -43,19 +43,19 @@ public class AccuracyOverridesScreen extends Screen {
 
     private GunListWidget gunList;
     private OverrideListWidget overrideList;
-    private EditBox searchBox;
-    private EditBox multiplierBox;
+    private Button roleButton;
     private Button addButton;
     private Button removeButton;
 
     private GunCatalog.GunInfo selectedGun;
-    private GunOverride selectedOverride;
+    private GunRoleOverride selectedOverride;
+    private SquadRole selectedRole;
 
     private int iconTick;
     private int iconIndex;
 
-    public AccuracyOverridesScreen(Screen parent, List<String> current, Consumer<List<String>> onApply) {
-        super(Component.translatable("guardsgun.config.accuracy.title"));
+    public SquadRoleOverridesScreen(Screen parent, List<String> current, Consumer<List<String>> onApply) {
+        super(Component.translatable("guardsgun.config.squadRole.title"));
         this.parent = parent;
         this.onApply = onApply;
         loadGuns();
@@ -83,8 +83,8 @@ public class AccuracyOverridesScreen extends Screen {
                 continue;
             }
             String key = entry.substring(0, separator).trim();
-            Double value = parseMultiplier(entry.substring(separator + 1).trim());
-            if (value == null) {
+            SquadRole role = SquadRole.fromString(entry.substring(separator + 1).trim());
+            if (role == null) {
                 continue;
             }
             if (key.contains(":")) {
@@ -94,7 +94,7 @@ public class AccuracyOverridesScreen extends Screen {
                 } catch (Exception e) {
                     continue;
                 }
-                overrides.add(createOverride(id, value));
+                overrides.add(createOverride(id, role));
             } else {
                 GunType type = GunType.fromTaCzType(key.toLowerCase(Locale.ROOT));
                 boolean known = type != GunType.OTHER || key.equalsIgnoreCase(GunType.OTHER.getTaCzName());
@@ -104,7 +104,7 @@ public class AccuracyOverridesScreen extends Screen {
                 }
                 for (TypeCell cell : types) {
                     if (cell.type == type) {
-                        cell.initialValue = format(value);
+                        cell.role = role;
                         break;
                     }
                 }
@@ -112,13 +112,13 @@ public class AccuracyOverridesScreen extends Screen {
         }
     }
 
-    private GunOverride createOverride(ResourceLocation id, double multiplier) {
+    private GunRoleOverride createOverride(ResourceLocation id, SquadRole role) {
         for (GunCatalog.GunInfo gun : guns) {
             if (gun.id().equals(id)) {
-                return new GunOverride(id, multiplier, gun.icon(), gun.name());
+                return new GunRoleOverride(id, role, gun.icon(), gun.name());
             }
         }
-        return new GunOverride(id, multiplier, new ItemStack(Items.BARRIER), Component.literal(id.toString()));
+        return new GunRoleOverride(id, role, new ItemStack(Items.BARRIER), Component.literal(id.toString()));
     }
 
     @Override
@@ -126,16 +126,11 @@ public class AccuracyOverridesScreen extends Screen {
         typeCellWidth = Math.max(28, (this.width - MARGIN * 2) / types.size());
         for (int i = 0; i < types.size(); i++) {
             TypeCell cell = types.get(i);
-            if (cell.box != null) {
-                cell.initialValue = cell.box.getValue();
-            }
             int x = MARGIN + i * typeCellWidth;
-            cell.box = new EditBox(this.font, x + 2, TYPE_TOP + 34, Math.max(24, typeCellWidth - 4), 18,
-                    Component.empty());
-            cell.box.setFilter(value -> value.matches("\\d*(\\.\\d*)?"));
-            cell.box.setMaxLength(6);
-            cell.box.setValue(cell.initialValue);
-            addRenderableWidget(cell.box);
+            cell.button = Button.builder(roleShortLabel(cell.role), pressed -> cycleTypeRole(cell))
+                    .bounds(x + 2, TYPE_TOP + 34, Math.max(24, typeCellWidth - 4), 18)
+                    .build();
+            addRenderableWidget(cell.button);
         }
 
         panelWidth = Math.max(100, (this.width - MARGIN * 2 - GAP) / 2);
@@ -143,8 +138,8 @@ public class AccuracyOverridesScreen extends Screen {
         int listTop = searchY + 20;
         listHeight = Math.max(30, this.height - listTop - 46);
 
-        searchBox = new EditBox(this.font, MARGIN, searchY, panelWidth, 16,
-                Component.translatable("guardsgun.config.accuracy.search"));
+        EditBox searchBox = new EditBox(this.font, MARGIN, searchY, panelWidth, 16,
+                Component.translatable("guardsgun.config.squadRole.search"));
         searchBox.setResponder(this::updateFilter);
         addRenderableWidget(searchBox);
 
@@ -159,26 +154,24 @@ public class AccuracyOverridesScreen extends Screen {
         overrideList.setOverrides(overrides);
 
         int barY = this.height - 42;
-        multiplierBox = new EditBox(this.font, MARGIN + 64, barY, 48, 18,
-                Component.translatable("guardsgun.config.accuracy.multiplier"));
-        multiplierBox.setFilter(value -> value.matches("\\d*(\\.\\d*)?"));
-        multiplierBox.setMaxLength(6);
-        multiplierBox.setValue("1.0");
-        addRenderableWidget(multiplierBox);
+        roleButton = Button.builder(roleName(selectedRole), pressed -> cycleSelectedRole())
+                .bounds(MARGIN + 64, barY, 100, 20)
+                .build();
+        addRenderableWidget(roleButton);
 
-        addButton = Button.builder(Component.translatable("guardsgun.config.accuracy.add"),
+        addButton = Button.builder(Component.translatable("guardsgun.config.squadRole.add"),
                         pressed -> addOrUpdate())
-                .bounds(MARGIN + 120, barY, 70, 20)
+                .bounds(MARGIN + 170, barY, 60, 20)
                 .build();
         addRenderableWidget(addButton);
 
-        removeButton = Button.builder(Component.translatable("guardsgun.config.accuracy.remove"),
+        removeButton = Button.builder(Component.translatable("guardsgun.config.squadRole.remove"),
                         pressed -> removeSelected())
-                .bounds(MARGIN + 198, barY, 70, 20)
+                .bounds(MARGIN + 236, barY, 70, 20)
                 .build();
         addRenderableWidget(removeButton);
 
-        addRenderableWidget(Button.builder(Component.translatable("guardsgun.config.accuracy.apply"),
+        addRenderableWidget(Button.builder(Component.translatable("guardsgun.config.squadRole.apply"),
                         pressed -> applyAndClose())
                 .bounds(this.width / 2 - 104, this.height - 22, 100, 20)
                 .build());
@@ -221,37 +214,72 @@ public class AccuracyOverridesScreen extends Screen {
             graphics.drawCenteredString(this.font, typeName(cell.type), center, TYPE_TOP + 18, 0xFFFFFF);
         }
 
-        // Redraw the multiplier boxes above the list widgets (their scrollbars can overlap this row).
         for (TypeCell cell : types) {
-            if (cell.box != null) {
-                cell.box.render(graphics, mouseX, mouseY, partialTick);
+            if (cell.button != null) {
+                cell.button.render(graphics, mouseX, mouseY, partialTick);
             }
         }
 
-        graphics.drawString(this.font, Component.translatable("guardsgun.config.accuracy.guns"),
+        graphics.drawString(this.font, Component.translatable("guardsgun.config.squadRole.guns"),
                 MARGIN, TYPE_TOP + TYPE_HEIGHT + 4, 0xA0A0A0);
-        graphics.drawString(this.font, Component.translatable("guardsgun.config.accuracy.selected"),
+        graphics.drawString(this.font, Component.translatable("guardsgun.config.squadRole.selected"),
                 MARGIN + panelWidth + GAP, TYPE_TOP + TYPE_HEIGHT + 20, 0xA0A0A0);
-        graphics.drawString(this.font, Component.translatable("guardsgun.config.accuracy.multiplier"),
+        graphics.drawString(this.font, Component.translatable("guardsgun.config.squadRole.role"),
                 MARGIN, this.height - 36, 0xA0A0A0);
 
         if (overrides.isEmpty()) {
-            graphics.drawCenteredString(this.font, Component.translatable("guardsgun.config.accuracy.empty"),
+            graphics.drawCenteredString(this.font, Component.translatable("guardsgun.config.squadRole.empty"),
                     MARGIN + panelWidth + GAP + panelWidth / 2,
                     TYPE_TOP + TYPE_HEIGHT + 40 + listHeight / 2, 0xA0A0A0);
         }
         if (guns.isEmpty()) {
             int centerX = MARGIN + panelWidth / 2;
             int centerY = TYPE_TOP + TYPE_HEIGHT + 40 + listHeight / 2;
-            graphics.drawCenteredString(this.font, Component.translatable("guardsgun.config.accuracy.noGuns"),
+            graphics.drawCenteredString(this.font, Component.translatable("guardsgun.config.squadRole.noGuns"),
                     centerX, centerY - 6, 0xFFAA00);
-            graphics.drawCenteredString(this.font, Component.translatable("guardsgun.config.accuracy.noGuns2"),
+            graphics.drawCenteredString(this.font, Component.translatable("guardsgun.config.squadRole.noGuns2"),
                     centerX, centerY + 6, 0xFFAA00);
         }
     }
 
+    private void renderDimBackground(GuiGraphics graphics) {
+        graphics.fill(0, 0, this.width, this.height, 0xFF101010);
+    }
+
     private static Component typeName(GunType type) {
-        return Component.translatable("guardsgun.config.accuracy.type." + type.getTaCzName());
+        return Component.translatable("guardsgun.config.gunType." + type.getTaCzName());
+    }
+
+    private static Component roleName(SquadRole role) {
+        return Component.translatable("guardsgun.config.squadRole."
+                + (role == null ? "auto" : role.getName()));
+    }
+
+    private static Component roleShortLabel(SquadRole role) {
+        return Component.translatable("guardsgun.config.squadRole.short."
+                + (role == null ? "auto" : role.getName()));
+    }
+
+    private static SquadRole nextRole(SquadRole role) {
+        if (role == null) {
+            return SquadRole.VANGUARD;
+        }
+        return switch (role) {
+            case VANGUARD -> SquadRole.LINE;
+            case LINE -> SquadRole.OVERWATCH;
+            case OVERWATCH -> null;
+        };
+    }
+
+    private void cycleTypeRole(TypeCell cell) {
+        cell.role = nextRole(cell.role);
+        cell.button.setMessage(roleShortLabel(cell.role));
+    }
+
+    private void cycleSelectedRole() {
+        selectedRole = nextRole(selectedRole);
+        roleButton.setMessage(roleName(selectedRole));
+        updateButtons();
     }
 
     private void updateFilter(String query) {
@@ -277,31 +305,36 @@ public class AccuracyOverridesScreen extends Screen {
         if (overrideList != null) {
             overrideList.setSelected(null);
         }
-        double multiplier = 1.0;
-        for (GunOverride override : overrides) {
+        SquadRole role = null;
+        for (GunRoleOverride override : overrides) {
             if (override.id.equals(gun.id())) {
-                multiplier = override.multiplier;
+                role = override.role;
                 break;
             }
         }
-        multiplierBox.setValue(format(multiplier));
+        selectedRole = role;
+        roleButton.setMessage(roleName(selectedRole));
         updateButtons();
     }
 
-    private void selectOverride(GunOverride override) {
+    private void selectOverride(GunRoleOverride override) {
         selectedOverride = override;
         selectedGun = null;
         if (gunList != null) {
             gunList.setSelected(null);
         }
-        multiplierBox.setValue(format(override.multiplier));
+        selectedRole = override.role;
+        roleButton.setMessage(roleName(selectedRole));
         updateButtons();
     }
 
     private void addOrUpdate() {
-        double multiplier = multiplierBoxValue();
         if (selectedOverride != null) {
-            selectedOverride.multiplier = multiplier;
+            if (selectedRole == null) {
+                overrides.remove(selectedOverride);
+            } else {
+                selectedOverride.role = selectedRole;
+            }
             overrideList.setOverrides(overrides);
             overrideList.setSelected(null);
             selectedOverride = null;
@@ -311,17 +344,22 @@ public class AccuracyOverridesScreen extends Screen {
         if (selectedGun == null) {
             return;
         }
-        GunOverride existing = null;
-        for (GunOverride override : overrides) {
+        GunRoleOverride existing = null;
+        for (GunRoleOverride override : overrides) {
             if (override.id.equals(selectedGun.id())) {
                 existing = override;
                 break;
             }
         }
-        if (existing != null) {
-            existing.multiplier = multiplier;
+        if (selectedRole == null) {
+            if (existing != null) {
+                overrides.remove(existing);
+            }
+        } else if (existing != null) {
+            existing.role = selectedRole;
         } else {
-            overrides.add(new GunOverride(selectedGun.id(), multiplier, selectedGun.icon(), selectedGun.name()));
+            overrides.add(new GunRoleOverride(selectedGun.id(), selectedRole,
+                    selectedGun.icon(), selectedGun.name()));
         }
         overrideList.setOverrides(overrides);
         overrideList.setSelected(null);
@@ -339,34 +377,6 @@ public class AccuracyOverridesScreen extends Screen {
         updateButtons();
     }
 
-    private double multiplierBoxValue() {
-        try {
-            double value = Double.parseDouble(multiplierBox.getValue().trim());
-            return Double.isFinite(value) && value >= 0 ? value : 1.0;
-        } catch (NumberFormatException e) {
-            return 1.0;
-        }
-    }
-
-    private static Double parseMultiplier(String text) {
-        if (text.isEmpty()) {
-            return null;
-        }
-        try {
-            double value = Double.parseDouble(text);
-            return Double.isFinite(value) && value >= 0 ? value : null;
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
-    private static String format(double value) {
-        if (value == Math.rint(value)) {
-            return Integer.toString((int) value);
-        }
-        return Double.toString(value);
-    }
-
     private void updateButtons() {
         if (addButton == null || removeButton == null) {
             return;
@@ -374,28 +384,23 @@ public class AccuracyOverridesScreen extends Screen {
         addButton.active = selectedGun != null || selectedOverride != null;
         removeButton.active = selectedOverride != null;
         addButton.setMessage(Component.translatable(selectedOverride != null
-                ? "guardsgun.config.accuracy.update"
-                : "guardsgun.config.accuracy.add"));
+                ? "guardsgun.config.squadRole.update"
+                : "guardsgun.config.squadRole.add"));
     }
 
     private void applyAndClose() {
         List<String> result = new ArrayList<>();
         for (TypeCell cell : types) {
-            Double value = parseMultiplier(cell.box.getValue().trim());
-            if (value != null) {
-                result.add(cell.type.getTaCzName() + "=" + format(value));
+            if (cell.role != null) {
+                result.add(cell.type.getTaCzName() + "=" + cell.role.getName());
             }
         }
         result.addAll(unknownTypeEntries);
-        for (GunOverride override : overrides) {
-            result.add(override.id + "=" + format(override.multiplier));
+        for (GunRoleOverride override : overrides) {
+            result.add(override.id + "=" + override.role.getName());
         }
         onApply.accept(result);
         onClose();
-    }
-
-    private void renderDimBackground(GuiGraphics graphics) {
-        graphics.fill(0, 0, this.width, this.height, 0xFF101010);
     }
 
     @Override
@@ -408,8 +413,8 @@ public class AccuracyOverridesScreen extends Screen {
     private static final class TypeCell {
         private final GunType type;
         private final List<ItemStack> icons;
-        private EditBox box;
-        private String initialValue = "";
+        private Button button;
+        private SquadRole role;
 
         private TypeCell(GunType type, List<ItemStack> icons) {
             this.type = type;
@@ -417,15 +422,15 @@ public class AccuracyOverridesScreen extends Screen {
         }
     }
 
-    private static final class GunOverride {
+    private static final class GunRoleOverride {
         private final ResourceLocation id;
         private final ItemStack icon;
         private final Component name;
-        private double multiplier;
+        private SquadRole role;
 
-        private GunOverride(ResourceLocation id, double multiplier, ItemStack icon, Component name) {
+        private GunRoleOverride(ResourceLocation id, SquadRole role, ItemStack icon, Component name) {
             this.id = id;
-            this.multiplier = multiplier;
+            this.role = role;
             this.icon = icon;
             this.name = name;
         }
@@ -449,9 +454,9 @@ public class AccuracyOverridesScreen extends Screen {
             super(minecraft, width, height, y0, y1, itemHeight);
         }
 
-        private void setOverrides(List<GunOverride> list) {
+        private void setOverrides(List<GunRoleOverride> list) {
             clearEntries();
-            for (GunOverride override : list) {
+            for (GunRoleOverride override : list) {
                 addEntry(new OverrideRow(override));
             }
         }
@@ -471,7 +476,7 @@ public class AccuracyOverridesScreen extends Screen {
                 graphics.fill(left, top, left + width, top + height, 0x40FFFFFF);
             }
             graphics.renderItem(option.icon(), left, top + 3);
-            graphics.drawString(AccuracyOverridesScreen.this.font, option.name(), left + 22, top + 7, 0xFFFFFF);
+            graphics.drawString(SquadRoleOverridesScreen.this.font, option.name(), left + 22, top + 7, 0xFFFFFF);
         }
 
         @Override
@@ -488,9 +493,9 @@ public class AccuracyOverridesScreen extends Screen {
     }
 
     private final class OverrideRow extends ObjectSelectionList.Entry<OverrideRow> {
-        private final GunOverride override;
+        private final GunRoleOverride override;
 
-        private OverrideRow(GunOverride override) {
+        private OverrideRow(GunRoleOverride override) {
             this.override = override;
         }
 
@@ -501,15 +506,15 @@ public class AccuracyOverridesScreen extends Screen {
                 graphics.fill(left, top, left + width, top + height, 0x40FFFFFF);
             }
             graphics.renderItem(override.icon, left, top + 3);
-            graphics.drawString(AccuracyOverridesScreen.this.font, override.name, left + 22, top + 7, 0xFFFFFF);
-            String multiplier = "x" + format(override.multiplier);
-            graphics.drawString(AccuracyOverridesScreen.this.font, multiplier,
-                    left + width - AccuracyOverridesScreen.this.font.width(multiplier) - 6, top + 7, 0xA0A0A0);
+            graphics.drawString(SquadRoleOverridesScreen.this.font, override.name, left + 22, top + 7, 0xFFFFFF);
+            Component role = roleName(override.role);
+            graphics.drawString(SquadRoleOverridesScreen.this.font, role,
+                    left + width - SquadRoleOverridesScreen.this.font.width(role) - 6, top + 7, 0xA0A0A0);
         }
 
         @Override
         public @NotNull Component getNarration() {
-            return Component.literal(override.name.getString() + " x" + format(override.multiplier));
+            return Component.literal(override.name.getString() + " " + roleName(override.role).getString());
         }
 
         @Override

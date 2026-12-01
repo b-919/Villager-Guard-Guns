@@ -8,13 +8,17 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingDropsEvent;
+import net.minecraftforge.event.entity.living.LivingEquipmentChangeEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -32,6 +36,7 @@ public final class GuardGunEvents {
     private static final String TAG_GUN_PROCESSED = "guardsgun:gun_processed";
     private static final int MAX_ARM_TRIES = 100;
     private static final int VERIFY_TICKS = 40;
+    private static final int SQUAD_BANNER_INTERVAL = 40;
 
     private static final Map<Guard, ArmState> ARM_STATES = new WeakHashMap<>();
 
@@ -45,8 +50,8 @@ public final class GuardGunEvents {
         }
 
         GuardGunAmmo.ensureAmmoBoxSlot(guard);
+        GuardGunCombat.updateFollowRange(guard);
 
-        // Guards armed before this check existed (or loaded from an older save) may be left-handed.
         if (guard.getMainHandItem().getItem() instanceof IGun) {
             GuardGunEquipment.forceRightHanded(guard);
         }
@@ -70,6 +75,7 @@ public final class GuardGunEvents {
             }
         }
     }
+
     private static boolean passesSpawnChance(Guard guard) {
         int chance = Config.gunSpawnChance;
         if (chance >= 100) {
@@ -111,7 +117,24 @@ public final class GuardGunEvents {
             return;
         }
         if (!Config.enableGuns) {
+            if (guard.tickCount % 100 == 0) {
+                GuardGunCombat.clearFollowRange(guard);
+                if (guard.isAlive()) {
+                    GuardSquadBanner.clear(guard);
+                }
+            }
             return;
+        }
+        if (!Config.smartAi) {
+            if (guard.tickCount % 100 == 0 && guard.isAlive()) {
+                GuardSquadBanner.clear(guard);
+            }
+        } else if (guard.tickCount % SQUAD_BANNER_INTERVAL == 0 && guard.isAlive()) {
+            GuardGunCombat.updateSquadBanner(guard);
+        }
+
+        if (guard.tickCount % 100 == 0) {
+            GuardGunCombat.updateFollowRange(guard);
         }
 
         ArmState state = ARM_STATES.get(guard);
@@ -148,6 +171,16 @@ public final class GuardGunEvents {
         }
     }
 
+    @SubscribeEvent
+    public static void onEquipmentChange(LivingEquipmentChangeEvent event) {
+        if (event.getEntity().level().isClientSide()) {
+            return;
+        }
+        if (event.getEntity() instanceof Guard guard && event.getSlot() == EquipmentSlot.MAINHAND) {
+            GuardGunCombat.updateFollowRange(guard);
+        }
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onLivingDeath(LivingDeathEvent event) {
         if (!(event.getEntity() instanceof Guard guard) || guard.level().isClientSide()) {
@@ -162,8 +195,22 @@ public final class GuardGunEvents {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onLivingDrops(LivingDropsEvent event) {
-        if (event.getEntity() instanceof Guard) {
+        if (event.getEntity() instanceof Guard guard) {
             event.getDrops().removeIf(drop -> GuardGunAmmo.isInfiniteAmmoBox(drop.getItem()));
+            if (GuardSquadBanner.isLeader(guard)) {
+                boolean hasBanner = event.getDrops().stream()
+                        .map(ItemEntity::getItem)
+                        .anyMatch(stack -> stack.is(Items.BROWN_BANNER));
+                if (!hasBanner) {
+                    event.getDrops().add(new ItemEntity(guard.level(), guard.getX(), guard.getY(), guard.getZ(),
+                            GuardSquadBanner.createBanner()));
+                }
+                ItemStack saved = GuardSquadBanner.getSavedHead(guard);
+                if (!saved.isEmpty()) {
+                    event.getDrops().add(new ItemEntity(guard.level(), guard.getX(), guard.getY(), guard.getZ(),
+                            saved.copy()));
+                }
+            }
         }
     }
 
@@ -181,7 +228,7 @@ public final class GuardGunEvents {
         }
     }
 
-    private static boolean isFriendlyTarget(Guard guard, LivingEntity target) {
+    public static boolean isFriendlyTarget(Guard guard, LivingEntity target) {
         if (target == guard) {
             return false;
         }

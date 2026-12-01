@@ -46,6 +46,7 @@ public final class GuardGunEquipment {
 
         forceRightHanded(guard);
         guard.setItemSlot(EquipmentSlot.MAINHAND, gun);
+        GuardGunCombat.updateFollowRange(guard);
 
         if (ammoId != null) {
             ItemStack box = GuardGunAmmo.createAmmoBox(ammoId);

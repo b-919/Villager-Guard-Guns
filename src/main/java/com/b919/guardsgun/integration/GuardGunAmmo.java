@@ -18,6 +18,8 @@ import tallestegg.guardvillagers.entities.Guard;
 public final class GuardGunAmmo {
 
     public static final int AMMO_BOX_SLOT = 6;
+    private static final double AMMO_SHARE_RADIUS = 16.0D;
+    private static final int AMMO_SHARE_MAX = 64;
 
     private static final String SAVED_BOX_TAG = "guardsgun:saved_ammo_box";
 
@@ -173,6 +175,53 @@ public final class GuardGunAmmo {
             return isInfiniteAmmoBox(box) || iBox.getAmmoCount(box) > 0;
         }
         return false;
+    }
+
+    public static void tryShareAmmo(Guard recipient) {
+        ResourceLocation ammoId = getGunAmmoId(recipient.getMainHandItem());
+        if (ammoId == null) {
+            return;
+        }
+        ItemStack recipientBox = getAmmoBox(recipient);
+        if (!(recipientBox.getItem() instanceof IAmmoBox recipientAmmo) || isInfiniteAmmoBox(recipientBox)) {
+            return;
+        }
+        if (!ammoId.equals(recipientAmmo.getAmmoId(recipientBox))) {
+            return;
+        }
+        int recipientCapacity = getBoxCapacity(recipientBox, ammoId);
+        int recipientCount = recipientAmmo.getAmmoCount(recipientBox);
+        int space = recipientCapacity - recipientCount;
+        if (space <= 0) {
+            return;
+        }
+
+        for (Guard donor : recipient.level().getEntitiesOfClass(
+                Guard.class, recipient.getBoundingBox().inflate(AMMO_SHARE_RADIUS))) {
+            if (donor == recipient || !donor.isAlive()) {
+                continue;
+            }
+            ItemStack donorBox = getAmmoBox(donor);
+            if (!(donorBox.getItem() instanceof IAmmoBox donorAmmo) || isInfiniteAmmoBox(donorBox)) {
+                continue;
+            }
+            if (!ammoId.equals(donorAmmo.getAmmoId(donorBox))) {
+                continue;
+            }
+            int donorCapacity = getBoxCapacity(donorBox, ammoId);
+            int donorCount = donorAmmo.getAmmoCount(donorBox);
+            int reserve = Math.max(16, donorCapacity / 4);
+            int excess = donorCount - reserve;
+            if (excess <= 0) {
+                continue;
+            }
+            int amount = Math.min(Math.min(excess, space), AMMO_SHARE_MAX);
+            donorAmmo.setAmmoCount(donorBox, donorCount - amount);
+            recipientAmmo.setAmmoCount(recipientBox, recipientCount + amount);
+            setAmmoBox(donor, donorBox);
+            setAmmoBox(recipient, recipientBox);
+            return;
+        }
     }
 
     public static void refillMagazine(LivingEntity shooter) {

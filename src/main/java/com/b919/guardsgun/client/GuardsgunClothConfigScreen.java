@@ -48,6 +48,7 @@ public final class GuardsgunClothConfigScreen {
         buildGeneral(builder, entries);
         buildSpawning(builder, entries);
         buildAmmo(builder, entries);
+        buildAi(builder, entries);
         buildAccuracy(builder, entries);
         buildReset(builder, entries, parent);
 
@@ -153,6 +154,79 @@ public final class GuardsgunClothConfigScreen {
                 .build());
     }
 
+    private static void buildAi(ConfigBuilder builder, ConfigEntryBuilder entries) {
+        ConfigCategory ai = builder.getOrCreateCategory(lang("category.ai"));
+
+        ai.addEntry(entries.startBooleanToggle(lang("smartAi"), Config.SMART_AI.get())
+                .setDefaultValue(Config.SMART_AI.getDefault())
+                .setTooltip(tooltip("smartAi"))
+                .setSaveConsumer(Config.SMART_AI::set)
+                .build());
+
+        ai.addEntry(entries.startBooleanToggle(lang("squadRoles"), Config.SQUAD_ROLES.get())
+                .setDefaultValue(Config.SQUAD_ROLES.getDefault())
+                .setTooltip(tooltip("squadRoles"))
+                .setSaveConsumer(Config.SQUAD_ROLES::set)
+                .build());
+
+        ai.addEntry(new SquadRoleOverridesEntry(
+                lang("squadRoleOverrides"),
+                new ArrayList<>(Config.SQUAD_ROLE_OVERRIDES.get()),
+                new ArrayList<>(Config.SQUAD_ROLE_OVERRIDES.getDefault()),
+                Config.SQUAD_ROLE_OVERRIDES::set));
+
+        ai.addEntry(entries.startDoubleField(lang("squadRadius"), Config.SQUAD_RADIUS.get())
+                .setDefaultValue(Config.SQUAD_RADIUS.getDefault())
+                .setMin(4.0D)
+                .setMax(64.0D)
+                .setTooltip(tooltip("squadRadius"))
+                .setSaveConsumer(Config.SQUAD_RADIUS::set)
+                .build());
+
+        ai.addEntry(entries.startIntField(lang("squadSizeMin"), Config.SQUAD_SIZE_MIN.get())
+                .setDefaultValue(Config.SQUAD_SIZE_MIN.getDefault())
+                .setMin(1)
+                .setMax(16)
+                .setTooltip(tooltip("squadSizeMin"))
+                .setSaveConsumer(Config.SQUAD_SIZE_MIN::set)
+                .build());
+
+        ai.addEntry(entries.startIntField(lang("squadSizeMax"), Config.SQUAD_SIZE_MAX.get())
+                .setDefaultValue(Config.SQUAD_SIZE_MAX.getDefault())
+                .setMin(1)
+                .setMax(16)
+                .setTooltip(tooltip("squadSizeMax"))
+                .setSaveConsumer(Config.SQUAD_SIZE_MAX::set)
+                .build());
+
+        ai.addEntry(entries.startBooleanToggle(lang("squadMoveTogether"), Config.SQUAD_MOVE_TOGETHER.get())
+                .setDefaultValue(Config.SQUAD_MOVE_TOGETHER.getDefault())
+                .setTooltip(tooltip("squadMoveTogether"))
+                .setSaveConsumer(Config.SQUAD_MOVE_TOGETHER::set)
+                .build());
+
+        ai.addEntry(entries.startDoubleField(lang("defaultRangeMultiplier"), Config.DEFAULT_RANGE_MULTIPLIER.get())
+                .setDefaultValue(Config.DEFAULT_RANGE_MULTIPLIER.getDefault())
+                .setMin(0.25D)
+                .setMax(4.0D)
+                .setTooltip(tooltip("defaultRangeMultiplier"))
+                .setSaveConsumer(Config.DEFAULT_RANGE_MULTIPLIER::set)
+                .build());
+
+        ai.addEntry(new MultiplierOverridesEntry(
+                lang("rangeOverrides"),
+                "range",
+                new ArrayList<>(Config.RANGE_OVERRIDES.get()),
+                new ArrayList<>(Config.RANGE_OVERRIDES.getDefault()),
+                Config.RANGE_OVERRIDES::set));
+
+        ai.addEntry(entries.startBooleanToggle(lang("avoidFriendlyFire"), Config.AVOID_FRIENDLY_FIRE.get())
+                .setDefaultValue(Config.AVOID_FRIENDLY_FIRE.getDefault())
+                .setTooltip(tooltip("avoidFriendlyFire"))
+                .setSaveConsumer(Config.AVOID_FRIENDLY_FIRE::set)
+                .build());
+    }
+
     private static void buildAccuracy(ConfigBuilder builder, ConfigEntryBuilder entries) {
         ConfigCategory accuracy = builder.getOrCreateCategory(lang("category.accuracy"));
 
@@ -164,8 +238,9 @@ public final class GuardsgunClothConfigScreen {
                 .setSaveConsumer(Config.DEFAULT_ACCURACY_MULTIPLIER::set)
                 .build());
 
-        accuracy.addEntry(new AccuracyOverridesEntry(
+        accuracy.addEntry(new MultiplierOverridesEntry(
                 lang("accuracyOverrides"),
+                "accuracy",
                 new ArrayList<>(Config.ACCURACY_OVERRIDES.get()),
                 new ArrayList<>(Config.ACCURACY_OVERRIDES.getDefault()),
                 Config.ACCURACY_OVERRIDES::set));
