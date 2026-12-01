@@ -2,6 +2,21 @@
 
 ---
 
+## 1.2.0
+
+- Added smart guard combat AI: guards use weapon-specific engagement ranges, keep their preferred distance, strafe, and fall back to melee when a gun is empty.
+- Guards retreat while reloading, look for nearby cover when reloading or hurt, and spread out around a shared target.
+- Guards focus fire on the target most of their squad is engaging, and share spare ammo with nearby guards using the same ammo type.
+- Squad roles (vanguard, line, overwatch) can be reassigned per gun type or per gun, or disabled entirely.
+- Added configurable squads: squad radius, a rolled squad size between the configured minimum and maximum (default 3-6), and a move-together toggle for tight formations or spread-out multi-tasking.
+- Fixed guards sometimes shooting in the wrong direction when their body and head rotations did not match.
+- Guards now avoid walking off ledges and narrow platforms while advancing, retreating, taking cover, or strafing.
+- Guards that run out of ammo disengage or return to their post instead of standing still.
+- Added per-type and per-gun range multipliers, editable from the in-game config like the accuracy overrides.
+- Added a `smartAi` toggle to restore the previous guard behavior.
+
+---
+
 ## 1.1.1
 
 - Fixed left-handed guards not showing their gun.

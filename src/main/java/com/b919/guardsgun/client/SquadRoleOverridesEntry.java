@@ -14,16 +14,15 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
-/** Cloth Config entry that opens the accuracy override editor. */
-public class AccuracyOverridesEntry extends AbstractConfigListEntry<List<String>> {
+public class SquadRoleOverridesEntry extends AbstractConfigListEntry<List<String>> {
     private final List<String> value;
     private final List<String> defaultValue;
     private final Consumer<List<String>> saveConsumer;
     private final Button button;
     private boolean edited;
 
-    public AccuracyOverridesEntry(Component fieldName, List<String> initial, List<String> defaultValue,
-                                  Consumer<List<String>> saveConsumer) {
+    public SquadRoleOverridesEntry(Component fieldName, List<String> initial, List<String> defaultValue,
+                                   Consumer<List<String>> saveConsumer) {
         super(fieldName, false);
         this.value = new ArrayList<>(initial);
         this.defaultValue = new ArrayList<>(defaultValue);
@@ -34,12 +33,12 @@ public class AccuracyOverridesEntry extends AbstractConfigListEntry<List<String>
     }
 
     private Component label() {
-        return Component.translatable("guardsgun.config.accuracyOverrides.button", value.size());
+        return Component.translatable("guardsgun.config.squadRoleOverrides.button", value.size());
     }
 
     private void openPicker() {
         Minecraft minecraft = Minecraft.getInstance();
-        minecraft.setScreen(new AccuracyOverridesScreen(minecraft.screen, value, updated -> {
+        minecraft.setScreen(new SquadRoleOverridesScreen(minecraft.screen, value, updated -> {
             value.clear();
             value.addAll(updated);
             edited = true;

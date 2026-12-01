@@ -54,6 +54,18 @@ public class Guardsgun {
                             .serialize(ItemStack.OPTIONAL_CODEC)
                             .build());
 
+    public static final Supplier<AttachmentType<ItemStack>> SAVED_LEADER_HEAD =
+            ATTACHMENT_TYPES.register("saved_leader_head", () ->
+                    AttachmentType.builder(() -> ItemStack.EMPTY)
+                            .serialize(ItemStack.OPTIONAL_CODEC)
+                            .build());
+
+    public static final Supplier<AttachmentType<Boolean>> LEADER_BANNER =
+            ATTACHMENT_TYPES.register("leader_banner", () ->
+                    AttachmentType.builder(() -> false)
+                            .serialize(Codec.BOOL)
+                            .build());
+
     public Guardsgun(IEventBus modEventBus, ModContainer modContainer) {
         ATTACHMENT_TYPES.register(modEventBus);
         modEventBus.addListener(this::registerCapabilities);

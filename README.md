@@ -10,7 +10,9 @@ A Forge 1.20.1(check the other branch) and NeoForge 1.21.1 mod that gives Guard 
 * A dedicated ammo-box slot in the guard inventory.
 * `NORMAL`, `INFINITEMAGS`, and `INFINITEAMMO` ammo modes.
 * Guards refill and exchange ammo at nearby TaCZ ammo storages.
-* Per-gun-type accuracy multipliers.
+* Weapon-aware combat AI: preferred engagement ranges, strafing, tactical reloads, cover, and melee fallback.
+* Configurable squads with rolled sizes, optional tight formation and focus fire.
+* Per-gun-type and per-gun accuracy and engagement-range multipliers.
 * Optional friendly-fire protection for guards, villagers, iron golems, allies, owners, and Hero of the Village players.
 
 ## Requirements
@@ -27,23 +29,35 @@ The config file is (`guardsgun-common.toml`). If you are updating from a build t
 
 With Cloth Config installed, the settings can be edited in-game (Mods → GuardsGun → Config).
 
-| Key                         | Description                                                                                                                                                                    |
-|-----------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `enableGuns`                | Master switch. `false` disables the mod's gun behavior.                                                                                                                        |
-| `gunSpawnChance`            | Chance, in percent (0-100, default `100`), that a guard spawns with a gun. Rolled once per guard; `0` means guards never spawn with guns but still use guns players give them. |
-| `weaponWeights`             | Weighted gun pool, e.g. `"tacz:ak47=50"`. Chance = weight / total weight. In-game this is edited with an icon picker: select a gun, enter a weight, add it.                    |
-| `ammoMode`                  | `NORMAL` (finite reserve, default), `INFINITEMAGS` (infinite reserve), or `INFINITEAMMO` (magazine never empties).                                                             |
-| `ammoFillPercent`           | How full the spawn ammo box is, 0–100.                                                                                                                                         |
-| `ammoBoxLevel`              | Ammo box tier: 0 = iron, 1 = gold, 2 = diamond.                                                                                                                                |
-| `refillAmmo`                | Whether guards refill/exchange ammo at storage blocks.                                                                                                                         |
-| `refillThresholdPercent`    | Box fill percentage at which a guard starts looking for a storage.                                                                                                             |
-| `refillAtNight`             | Whether refill/exchange is allowed at night. Default `true`.                                                                                                                   |
-| `refillCooldownSeconds`     | Retry cooldown when no storage can serve the guard.                                                                                                                            |
-| `defaultAccuracyMultiplier` | Global inaccuracy multiplier. >1 is worse aim, <1 is better.                                                                                                                   |
-| `accuracyOverrides`         | Per-type or per-gun inaccuracy, e.g. `"sniper=0.4"` or `"tacz:type_81=0.5"`. Per-gun entries take priority. In-game this is edited with type cells and an icon picker.         |
-| `friendlyFire`              | Default `true`. Prevents guards from damaging Guard Villagers' protected mobs, team allies, their owner, and Hero of the Village players. Set `false` to allow friendly fire.  |
+| Key                         | Description                                                                                                                                                                                            |
+|-----------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `enableGuns`                | Master switch. `false` disables the mod's gun behavior.                                                                                                                                                |
+| `gunSpawnChance`            | Chance, in percent (0-100, default `100`), that a guard spawns with a gun. Rolled once per guard; `0` means guards never spawn with guns but still use guns players give them.                         |
+| `weaponWeights`             | Weighted gun pool, e.g. `"tacz:ak47=50"`. Chance = weight / total weight. In-game this is edited with an icon picker: select a gun, enter a weight, add it.                                            |
+| `ammoMode`                  | `NORMAL` (finite reserve, default), `INFINITEMAGS` (infinite reserve), or `INFINITEAMMO` (magazine never empties).                                                                                     |
+| `ammoFillPercent`           | How full the spawn ammo box is, 0-100.                                                                                                                                                                 |
+| `ammoBoxLevel`              | Ammo box tier: 0 = iron, 1 = gold, 2 = diamond.                                                                                                                                                        |
+| `refillAmmo`                | Whether guards refill/exchange ammo at storage blocks.                                                                                                                                                 |
+| `refillThresholdPercent`    | Box fill percentage at which a guard starts looking for a storage.                                                                                                                                     |
+| `refillAtNight`             | Whether refill/exchange is allowed at night. Default `true`.                                                                                                                                           |
+| `refillCooldownSeconds`     | Retry cooldown when no storage can serve the guard.                                                                                                                                                    |
+| `smartAi`                   | Default `true`. Weapon-aware combat AI: preferred ranges, strafing, tactical reloads, cover, and squad focus fire. `false` restores the old 20-block behavior.                                         |
+| `squadRoles`                | Default `true`. Enables Vanguard/Line/Overwatch role behavior. `false` treats every guard as Line.                                                                                                     |
+| `squadRoleOverrides`        | Per-type or per-gun role, e.g. `"sniper=overwatch"` or `"tacz:type_81=vanguard"`. Per-gun entries take priority. Roles: `vanguard`, `line`, `overwatch`. In-game role editor available.                |
+| `squadRadius`               | Radius used to group armed guards into squads. Default `24`, range 4-64. Smaller values create more, smaller squads.                                                                                   |
+| `squadSizeMin`              | Minimum rolled maximum squad size. Default `3`.                                                                                                                                                        |
+| `squadSizeMax`              | Maximum rolled maximum squad size. Default `6`. Clamped to at least `squadSizeMin`.                                                                                                                    |
+| `squadMoveTogether`         | Default `true`. Squad members keep a tight formation and strafe together. `false` spreads them out for multiple tasks.                                                                                 |
+| `defaultRangeMultiplier`    | Fallback engagement-range multiplier. Default `1.0`; `1.0` uses the range derived from the gun's damage falloff.                                                                                       |
+| `rangeOverrides`            | Per-type or per-gun engagement-range multiplier, e.g. `"sniper=1.2"` or `"tacz:type_81=0.8"`. Per-gun entries take priority. `1.0` = derived range, `>1` keeps guards farther, `<1` keeps them closer. |
+| `avoidFriendlyFire`         | Default `true`. Guards hold fire or reposition instead of shooting through allies.                                                                                                                     |
+| `defaultAccuracyMultiplier` | Global inaccuracy multiplier. >1 is worse aim, <1 is better.                                                                                                                                           |
+| `accuracyOverrides`         | Per-type or per-gun inaccuracy, e.g. `"sniper=0.4"` or `"tacz:type_81=0.5"`. Per-gun entries take priority. In-game type cells and icon picker available.                                              |
+| `friendlyFire`              | Default `true`. Prevents guards from damaging Guard Villagers' protected mobs, team allies, their owner, and Hero of the Village players. Set `false` to allow friendly fire.                          |
 
 The friendly-fire protected mobs come from Guard Villagers' `"Mobs that guards actively protect when they get hurt"` list. Add custom villagers or allies there if you use modded villages.
+
+`friendlyFire` prevents damage after a shot; `avoidFriendlyFire` prevents guards from firing through allies in the first place.
 
 
 ## Building

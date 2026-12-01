@@ -8,16 +8,20 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.neoforge.event.entity.living.LivingEquipmentChangeEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import tallestegg.guardvillagers.common.entities.Guard;
@@ -27,6 +31,8 @@ import java.util.UUID;
 
 @EventBusSubscriber(modid = Guardsgun.MODID, bus = EventBusSubscriber.Bus.GAME)
 public final class GuardGunEvents {
+    private static final int SQUAD_BANNER_INTERVAL = 40;
+
     private GuardGunEvents() {
     }
 
@@ -37,6 +43,7 @@ public final class GuardGunEvents {
         }
 
         GuardGunAmmo.ensureAmmoBoxSlot(guard);
+        GuardGunCombat.updateFollowRange(guard);
 
         if (guard.getMainHandItem().getItem() instanceof IGun) {
             GuardGunEquipment.forceRightHanded(guard);
@@ -90,7 +97,21 @@ public final class GuardGunEvents {
             return;
         }
         if (!Config.enableGuns) {
+            if (guard.tickCount % 100 == 0 && guard.isAlive()) {
+                GuardSquadBanner.clear(guard);
+            }
             return;
+        }
+        if (!Config.smartAi) {
+            if (guard.tickCount % 100 == 0 && guard.isAlive()) {
+                GuardSquadBanner.clear(guard);
+            }
+        } else if (guard.tickCount % SQUAD_BANNER_INTERVAL == 0 && guard.isAlive()) {
+            GuardGunCombat.updateSquadBanner(guard);
+        }
+
+        if (guard.tickCount % 100 == 0) {
+            GuardGunCombat.updateFollowRange(guard);
         }
 
         if (guard.getData(Guardsgun.PENDING_GUN.get())) {
@@ -139,8 +160,32 @@ public final class GuardGunEvents {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onLivingDrops(LivingDropsEvent event) {
-        if (event.getEntity() instanceof Guard) {
+        if (event.getEntity() instanceof Guard guard) {
             event.getDrops().removeIf(drop -> GuardGunAmmo.isInfiniteAmmoBox(drop.getItem()));
+            if (guard.getData(Guardsgun.LEADER_BANNER.get())) {
+                boolean hasBanner = event.getDrops().stream()
+                        .map(ItemEntity::getItem)
+                        .anyMatch(stack -> stack.is(Items.BROWN_BANNER));
+                if (!hasBanner) {
+                    event.getDrops().add(new ItemEntity(guard.level(), guard.getX(), guard.getY(), guard.getZ(),
+                            GuardSquadBanner.createBanner()));
+                }
+                ItemStack saved = guard.getData(Guardsgun.SAVED_LEADER_HEAD.get());
+                if (!saved.isEmpty()) {
+                    event.getDrops().add(new ItemEntity(guard.level(), guard.getX(), guard.getY(), guard.getZ(),
+                            saved.copy()));
+                }
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onEquipmentChange(LivingEquipmentChangeEvent event) {
+        if (event.getEntity().level().isClientSide()) {
+            return;
+        }
+        if (event.getEntity() instanceof Guard guard && event.getSlot() == EquipmentSlot.MAINHAND) {
+            GuardGunCombat.updateFollowRange(guard);
         }
     }
 
@@ -171,7 +216,7 @@ public final class GuardGunEvents {
         }
     }
 
-    private static boolean isFriendlyTarget(Guard guard, LivingEntity target) {
+    public static boolean isFriendlyTarget(Guard guard, LivingEntity target) {
         if (target == guard) {
             return false;
         }

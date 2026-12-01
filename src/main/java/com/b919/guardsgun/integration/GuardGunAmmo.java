@@ -8,6 +8,7 @@ import com.tacz.guns.api.item.IAmmoBox;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.config.sync.SyncConfig;
 import com.tacz.guns.init.ModItems;
+import com.tacz.guns.resource.index.CommonAmmoIndex;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.LivingEntity;
@@ -17,6 +18,8 @@ import tallestegg.guardvillagers.common.entities.Guard;
 public final class GuardGunAmmo {
 
     public static final int AMMO_BOX_SLOT = 6;
+    private static final double AMMO_SHARE_RADIUS = 16.0D;
+    private static final int AMMO_SHARE_MAX = 64;
 
     private GuardGunAmmo() {
     }
@@ -144,7 +147,7 @@ public final class GuardGunAmmo {
             return Integer.MAX_VALUE;
         }
         int stackSize = TimelessAPI.getCommonAmmoIndex(ammoId)
-                .map(index -> index.getStackSize())
+                .map(CommonAmmoIndex::getStackSize)
                 .orElse(64);
         int levelMultiplier = iBox.getAmmoLevel(box) + 1;
         return stackSize * SyncConfig.AMMO_BOX_STACK_SIZE.get() * levelMultiplier;
@@ -168,6 +171,53 @@ public final class GuardGunAmmo {
             return isInfiniteAmmoBox(box) || iBox.getAmmoCount(box) > 0;
         }
         return false;
+    }
+
+    public static void tryShareAmmo(Guard recipient) {
+        ResourceLocation ammoId = getGunAmmoId(recipient.getMainHandItem());
+        if (ammoId == null) {
+            return;
+        }
+        ItemStack recipientBox = getAmmoBox(recipient);
+        if (!(recipientBox.getItem() instanceof IAmmoBox recipientAmmo) || isInfiniteAmmoBox(recipientBox)) {
+            return;
+        }
+        if (!ammoId.equals(recipientAmmo.getAmmoId(recipientBox))) {
+            return;
+        }
+        int recipientCapacity = getBoxCapacity(recipientBox, ammoId);
+        int recipientCount = recipientAmmo.getAmmoCount(recipientBox);
+        int space = recipientCapacity - recipientCount;
+        if (space <= 0) {
+            return;
+        }
+
+        for (Guard donor : recipient.level().getEntitiesOfClass(
+                Guard.class, recipient.getBoundingBox().inflate(AMMO_SHARE_RADIUS))) {
+            if (donor == recipient || !donor.isAlive()) {
+                continue;
+            }
+            ItemStack donorBox = getAmmoBox(donor);
+            if (!(donorBox.getItem() instanceof IAmmoBox donorAmmo) || isInfiniteAmmoBox(donorBox)) {
+                continue;
+            }
+            if (!ammoId.equals(donorAmmo.getAmmoId(donorBox))) {
+                continue;
+            }
+            int donorCapacity = getBoxCapacity(donorBox, ammoId);
+            int donorCount = donorAmmo.getAmmoCount(donorBox);
+            int reserve = Math.max(16, donorCapacity / 4);
+            int excess = donorCount - reserve;
+            if (excess <= 0) {
+                continue;
+            }
+            int amount = Math.min(Math.min(excess, space), AMMO_SHARE_MAX);
+            donorAmmo.setAmmoCount(donorBox, donorCount - amount);
+            recipientAmmo.setAmmoCount(recipientBox, recipientCount + amount);
+            setAmmoBox(donor, donorBox);
+            setAmmoBox(recipient, recipientBox);
+            return;
+        }
     }
 
     public static void refillMagazine(LivingEntity shooter) {

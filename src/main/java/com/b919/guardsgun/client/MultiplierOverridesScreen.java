@@ -21,8 +21,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 
-/** Editor for accuracyOverrides. */
-public class AccuracyOverridesScreen extends Screen {
+public class MultiplierOverridesScreen extends Screen {
     private static final int MARGIN = 16;
     private static final int GAP = 12;
     private static final int TYPE_TOP = 20;
@@ -30,6 +29,7 @@ public class AccuracyOverridesScreen extends Screen {
     private static final int ROW = 22;
 
     private final Screen parent;
+    private final String prefix;
     private final Consumer<List<String>> onApply;
     private final List<TypeCell> types = new ArrayList<>();
     private final List<GunCatalog.GunInfo> guns = new ArrayList<>();
@@ -43,7 +43,6 @@ public class AccuracyOverridesScreen extends Screen {
 
     private GunListWidget gunList;
     private OverrideListWidget overrideList;
-    private EditBox searchBox;
     private EditBox multiplierBox;
     private Button addButton;
     private Button removeButton;
@@ -54,9 +53,11 @@ public class AccuracyOverridesScreen extends Screen {
     private int iconTick;
     private int iconIndex;
 
-    public AccuracyOverridesScreen(Screen parent, List<String> current, Consumer<List<String>> onApply) {
-        super(Component.translatable("guardsgun.config.accuracy.title"));
+    public MultiplierOverridesScreen(Screen parent, String prefix, List<String> current,
+                                     Consumer<List<String>> onApply) {
+        super(lang(prefix, "title"));
         this.parent = parent;
+        this.prefix = prefix;
         this.onApply = onApply;
         loadGuns();
         parseEntries(current);
@@ -143,8 +144,7 @@ public class AccuracyOverridesScreen extends Screen {
         int listTop = searchY + 20;
         listHeight = Math.max(30, this.height - listTop - 46);
 
-        searchBox = new EditBox(this.font, MARGIN, searchY, panelWidth, 16,
-                Component.translatable("guardsgun.config.accuracy.search"));
+        EditBox searchBox = new EditBox(this.font, MARGIN, searchY, panelWidth, 16, lang("search"));
         searchBox.setResponder(this::updateFilter);
         addRenderableWidget(searchBox);
 
@@ -161,27 +161,23 @@ public class AccuracyOverridesScreen extends Screen {
         overrideList.setOverrides(overrides);
 
         int barY = this.height - 42;
-        multiplierBox = new EditBox(this.font, MARGIN + 64, barY, 48, 18,
-                Component.translatable("guardsgun.config.accuracy.multiplier"));
+        multiplierBox = new EditBox(this.font, MARGIN + 64, barY, 48, 18, lang("multiplier"));
         multiplierBox.setFilter(value -> value.matches("\\d*(\\.\\d*)?"));
         multiplierBox.setMaxLength(6);
         multiplierBox.setValue("1.0");
         addRenderableWidget(multiplierBox);
 
-        addButton = Button.builder(Component.translatable("guardsgun.config.accuracy.add"),
-                        pressed -> addOrUpdate())
+        addButton = Button.builder(lang("add"), pressed -> addOrUpdate())
                 .bounds(MARGIN + 120, barY, 70, 20)
                 .build();
         addRenderableWidget(addButton);
 
-        removeButton = Button.builder(Component.translatable("guardsgun.config.accuracy.remove"),
-                        pressed -> removeSelected())
+        removeButton = Button.builder(lang("remove"), pressed -> removeSelected())
                 .bounds(MARGIN + 198, barY, 70, 20)
                 .build();
         addRenderableWidget(removeButton);
 
-        addRenderableWidget(Button.builder(Component.translatable("guardsgun.config.accuracy.apply"),
-                        pressed -> applyAndClose())
+        addRenderableWidget(Button.builder(lang("apply"), pressed -> applyAndClose())
                 .bounds(this.width / 2 - 104, this.height - 22, 100, 20)
                 .build());
         addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), pressed -> onClose())
@@ -215,30 +211,34 @@ public class AccuracyOverridesScreen extends Screen {
             graphics.drawCenteredString(this.font, typeName(cell.type), center, TYPE_TOP + 18, 0xFFFFFF);
         }
 
-        graphics.drawString(this.font, Component.translatable("guardsgun.config.accuracy.guns"),
-                MARGIN, TYPE_TOP + TYPE_HEIGHT + 4, 0xA0A0A0);
-        graphics.drawString(this.font, Component.translatable("guardsgun.config.accuracy.selected"),
-                MARGIN + panelWidth + GAP, TYPE_TOP + TYPE_HEIGHT + 20, 0xA0A0A0);
-        graphics.drawString(this.font, Component.translatable("guardsgun.config.accuracy.multiplier"),
-                MARGIN, this.height - 36, 0xA0A0A0);
+        graphics.drawString(this.font, lang("guns"), MARGIN, TYPE_TOP + TYPE_HEIGHT + 4, 0xA0A0A0);
+        graphics.drawString(this.font, lang("selected"), MARGIN + panelWidth + GAP,
+                TYPE_TOP + TYPE_HEIGHT + 20, 0xA0A0A0);
+        graphics.drawString(this.font, lang("multiplier"), MARGIN, this.height - 36, 0xA0A0A0);
 
         if (overrides.isEmpty()) {
-            graphics.drawCenteredString(this.font, Component.translatable("guardsgun.config.accuracy.empty"),
+            graphics.drawCenteredString(this.font, lang("empty"),
                     MARGIN + panelWidth + GAP + panelWidth / 2,
                     TYPE_TOP + TYPE_HEIGHT + 40 + listHeight / 2, 0xA0A0A0);
         }
         if (guns.isEmpty()) {
             int centerX = MARGIN + panelWidth / 2;
             int centerY = TYPE_TOP + TYPE_HEIGHT + 40 + listHeight / 2;
-            graphics.drawCenteredString(this.font, Component.translatable("guardsgun.config.accuracy.noGuns"),
-                    centerX, centerY - 6, 0xFFAA00);
-            graphics.drawCenteredString(this.font, Component.translatable("guardsgun.config.accuracy.noGuns2"),
-                    centerX, centerY + 6, 0xFFAA00);
+            graphics.drawCenteredString(this.font, lang("noGuns"), centerX, centerY - 6, 0xFFAA00);
+            graphics.drawCenteredString(this.font, lang("noGuns2"), centerX, centerY + 6, 0xFFAA00);
         }
     }
 
     private static Component typeName(GunType type) {
-        return Component.translatable("guardsgun.config.accuracy.type." + type.getTaCzName());
+        return Component.translatable("guardsgun.config.gunType." + type.getTaCzName());
+    }
+
+    private static Component lang(String prefix, String key) {
+        return Component.translatable("guardsgun.config." + prefix + "." + key);
+    }
+
+    private Component lang(String key) {
+        return lang(prefix, key);
     }
 
     private void updateFilter(String query) {
@@ -360,9 +360,7 @@ public class AccuracyOverridesScreen extends Screen {
         }
         addButton.active = selectedGun != null || selectedOverride != null;
         removeButton.active = selectedOverride != null;
-        addButton.setMessage(Component.translatable(selectedOverride != null
-                ? "guardsgun.config.accuracy.update"
-                : "guardsgun.config.accuracy.add"));
+        addButton.setMessage(lang(selectedOverride != null ? "update" : "add"));
     }
 
     private void applyAndClose() {
@@ -454,7 +452,7 @@ public class AccuracyOverridesScreen extends Screen {
                 graphics.fill(left, top, left + width, top + height, 0x40FFFFFF);
             }
             graphics.renderItem(option.icon(), left, top + 3);
-            graphics.drawString(AccuracyOverridesScreen.this.font, option.name(), left + 22, top + 7, 0xFFFFFF);
+            graphics.drawString(MultiplierOverridesScreen.this.font, option.name(), left + 22, top + 7, 0xFFFFFF);
         }
 
         @Override
@@ -484,10 +482,10 @@ public class AccuracyOverridesScreen extends Screen {
                 graphics.fill(left, top, left + width, top + height, 0x40FFFFFF);
             }
             graphics.renderItem(override.icon, left, top + 3);
-            graphics.drawString(AccuracyOverridesScreen.this.font, override.name, left + 22, top + 7, 0xFFFFFF);
+            graphics.drawString(MultiplierOverridesScreen.this.font, override.name, left + 22, top + 7, 0xFFFFFF);
             String multiplier = "x" + format(override.multiplier);
-            graphics.drawString(AccuracyOverridesScreen.this.font, multiplier,
-                    left + width - AccuracyOverridesScreen.this.font.width(multiplier) - 6, top + 7, 0xA0A0A0);
+            graphics.drawString(MultiplierOverridesScreen.this.font, multiplier,
+                    left + width - MultiplierOverridesScreen.this.font.width(multiplier) - 6, top + 7, 0xA0A0A0);
         }
 
         @Override
